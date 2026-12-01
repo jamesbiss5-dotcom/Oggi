@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Oggi</title>
+<style>
+  :root {
+    --bg: #f4efe6; --card: #fbf8f2; --ink: #2b2723; --soft: #6f675e;
+    --line: #e2d9ca; --accent: #c2623f; --accent-ink: #fff9f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1f1d1a; --card: #292622; --ink: #efe8dc; --soft: #a79e92;
+            --line: #3a362f; --accent: #d97a55; --accent-ink: #1f1d1a; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body { font: 17px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         -webkit-text-size-adjust: 100%; }
+  main { max-width: 640px; margin: 0 auto; padding: 40px 20px 64px; }
+  .eyebrow { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); margin: 0 0 6px; }
+  h1 { font: 500 34px/1.15 Georgia, "Iowan Old Style", "Times New Roman", serif; margin: 0 0 14px; }
+  p { margin: 0 0 16px; }
+  .soft { color: var(--soft); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin: 18px 0; }
+  .card h2 { font: 500 20px/1.3 Georgia, "Iowan Old Style", serif; margin: 0 0 4px; }
+  .card .kind { font-size: 13px; color: var(--soft); margin: 0 0 14px; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 14px 20px;
+           background: var(--accent); color: var(--accent-ink); width: 100%; cursor: pointer; }
+  button:active { transform: translateY(1px); }
+  .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
+  .frame iframe, .frame > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .shield { position: absolute; left: 0; right: 0; top: 0; height: 64px; z-index: 2; }
+  .spot iframe { width: 100%; height: 232px; border: 0; border-radius: 12px; display: block; }
+  .done { padding: 22px 8px; text-align: center; color: var(--soft); }
+  .note { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; margin: 0 0 20px; }
+  footer { margin-top: 36px; font-size: 14px; color: var(--soft); }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+(function () {
+  "use strict";
+  var app = document.getElementById("app");
+  var NAMES = { a: "Apprendimento", s: "Svago" };
+  var MONTHS = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+  var KEY = "oggi:";
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function clear() { while (app.firstChild) app.removeChild(app.firstChild); }
+
+  function load(day) {
+    try { var r = window.localStorage.getItem(KEY + day); return r ? JSON.parse(r) : null; }
+    catch (e) { return null; }
+  }
+  function save(day, obj) {
+    try {
+      window.localStorage.setItem(KEY + day, JSON.stringify(obj));
+      // tiene solo gli ultimi 30 giorni
+      var keys = [];
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var k = window.localStorage.key(i);
+        if (k && k.indexOf(KEY) === 0) keys.push(k);
+      }
+      keys.sort();
+      while (keys.length > 30) window.localStorage.removeItem(keys.shift());
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function niceDate(day) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+    if (!m) return "";
+    return parseInt(m[3], 10) + " " + MONTHS[parseInt(m[2], 10) - 1];
+  }
+
+  function parseItems(v, t) {
+    var titles = t ? t.split("|") : [];
+    var out = [];
+    (v || "").split(",").forEach(function (raw, i) {
+      var m = /^([ys])\.([A-Za-z0-9_-]{6,40})$/.exec(raw.trim());
+      if (m) out.push({ k: m[1], id: m[2], n: (titles[i] || "").slice(0, 200) });
+    });
+    return out.slice(0, 5);
+  }
+
+  // ---- lettore YouTube: sparisce a fine video, così non restano i consigliati
+  var ytQueue = [], ytLoading = false;
+  function withYT(fn) {
+    if (window.YT && window.YT.Player) return fn();
+    ytQueue.push(fn);
+    if (ytLoading) return;
+    ytLoading = true;
+    window.onYouTubeIframeAPIReady = function () { ytQueue.splice(0).forEach(function (f) { f(); }); };
+    var s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(s);
+  }
+
+  function itemCard(item, index, total) {
+    var card = el("section", "card");
+    var label = item.k === "y" ? "Video" : "Episodio";
+    card.appendChild(el("h2", null, item.n || (label + (total > 1 ? " " + (index + 1) : ""))));
+    card.appendChild(el("p", "kind", (item.k === "y" ? "YouTube" : "Spotify") + (total > 1 ? " · " + (index + 1) + " di " + total : "")));
+
+    if (item.k === "s") {
+      var box = el("div", "spot");
+      var f = document.createElement("iframe");
+      f.src = "https://open.spotify.com/embed/episode/" + item.id;
+      f.allow = "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
+      f.loading = "lazy";
+      f.title = "Episodio";
+      box.appendChild(f);
+      card.appendChild(box);
+      return card;
+    }
+
+    var btn = el("button", null, "Guarda");
+    card.appendChild(btn);
+    btn.addEventListener("click", function () {
+      btn.remove();
+      var frame = el("div", "frame");
+      var slot = el("div");
+      frame.appendChild(slot);
+      frame.appendChild(el("div", "shield")); // copre il titolo che porterebbe su YouTube
+      card.appendChild(frame);
+      withYT(function () {
+        var player = new window.YT.Player(slot, {
+          videoId: item.id,
+          host: "https://www.youtube-nocookie.com",
+          playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1 },
+          events: {
+            onStateChange: function (e) {
+              if (e.data === 0) { // finito
+                try { player.destroy(); } catch (x) {}
+                frame.remove();
+                card.appendChild(el("p", "done", index + 1 < total ? "Finito. Sotto c'è il prossimo." : "Finito. Puoi chiudere la pagina."));
+              }
+            },
+            onError: function () {
+              frame.remove();
+              card.appendChild(el("p", "done", "Questo video non si lascia vedere qui dentro."));
+            }
+          }
+        });
+      });
+    });
+    return card;
+  }
+
+  function showEmpty() {
+    clear();
+    app.appendChild(el("p", "eyebrow", "Oggi"));
+    app.appendChild(el("h1", null, "Qui non c'è niente da vedere."));
+    app.appendChild(el("p", "soft", "Questa pagina si apre dai bottoni della mail del giorno."));
+  }
+
+  function showChoice(day, choice, blockedTried) {
+    clear();
+    app.appendChild(el("p", "eyebrow", niceDate(day) + " · " + NAMES[choice.c]));
+    app.appendChild(el("h1", null, "Per oggi hai scelto questo."));
+    if (blockedTried) {
+      var note = el("p", "note", "Oggi avevi già scelto " + NAMES[choice.c].toLowerCase() + ". " + NAMES[blockedTried] + " resta chiuso fino a domani.");
+      app.appendChild(note);
+    }
+    choice.i.forEach(function (it, i) { app.appendChild(itemCard(it, i, choice.i.length)); });
+    app.appendChild(el("footer", null, "Finito quello che c'è qui, hai finito. Buona serata."));
+  }
+
+  function showConfirm(day, c, items) {
+    clear();
+    var other = c === "a" ? "s" : "a";
+    app.appendChild(el("p", "eyebrow", niceDate(day)));
+    app.appendChild(el("h1", null, "Scegli " + NAMES[c].toLowerCase() + "?"));
+    app.appendChild(el("p", null, "Se confermi, per oggi vedi solo questo. " + NAMES[other] + " si chiude fino a domani."));
+    var card = el("section", "card");
+    items.forEach(function (it, i) {
+      card.appendChild(el("p", i ? "soft" : null, (it.n || ((it.k === "y" ? "Video" : "Episodio") + " " + (i + 1)))));
+    });
+    var btn = el("button", null, "Confermo: " + NAMES[c].toLowerCase());
+    card.appendChild(btn);
+    app.appendChild(card);
+    app.appendChild(el("p", "soft", "Se hai toccato per sbaglio, chiudi la pagina e torna alla mail: non è stato scelto niente."));
+    btn.addEventListener("click", function () {
+      var choice = { c: c, i: items };
+      var kept = save(day, choice);
+      showChoice(day, choice, null);
+      if (!kept) app.insertBefore(el("p", "note", "Questo browser non mi lascia ricordare la scelta: il blocco oggi non funziona."), app.children[2]);
+    });
+  }
+
+  var q = new URLSearchParams(window.location.search);
+  var day = q.get("d") || "";
+  var c = q.get("c") || "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !NAMES[c]) return showEmpty();
+
+  var already = load(day);
+  if (already && NAMES[already.c] && Array.isArray(already.i)) {
+    return showChoice(day, already, already.c !== c ? c : null);
+  }
+  var items = parseItems(q.get("v"), q.get("t"));
+  if (!items.length) return showEmpty();
+  showConfirm(day, c, items);
+})();
+</script>
+</body>
+</html>
