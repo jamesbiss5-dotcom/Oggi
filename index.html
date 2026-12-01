@@ -30,7 +30,7 @@
   button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 14px 20px;
            background: var(--accent); color: var(--accent-ink); width: 100%; cursor: pointer; }
   button:active { transform: translateY(1px); }
-  .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
+  .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; overflow: clip; background: #000; }
   .frame.audio { aspect-ratio: auto; height: 232px; }
   .frame iframe, .frame > .slot { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   /* Spotify: il lettore è più alto della cornice, così la sua barra del titolo e i suoi comandi restano fuori vista */
@@ -146,6 +146,8 @@
     ctl.appendChild(bPlay); ctl.appendChild(time); ctl.appendChild(range);
     if (frame.requestFullscreen && !opts.audio) ctl.appendChild(bFull);
     frame.appendChild(cover); frame.appendChild(veil); frame.appendChild(ctl);
+    // la cornice non deve mai scorrere: sotto ci sono le parti nascoste del lettore
+    frame.addEventListener("scroll", function () { frame.scrollTop = 0; frame.scrollLeft = 0; });
 
     var api = { toggle: function () {}, play: function () {}, seek: function () {} };
     var paused = true, dragging = false, timer = null, dur = 0;
