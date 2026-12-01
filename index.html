@@ -51,6 +51,13 @@
   .ctl button { width: auto; min-width: 44px; padding: 8px 12px; border-radius: 10px; background: rgba(60,60,60,.85); color: #fff; font-size: 15px; }
   .ctl input[type=range] { flex: 1; min-width: 40px; accent-color: var(--accent); }
   .ctl .time { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
+  /* YouTube: comandi originali, con le zone dei link coperte */
+  .sh { position: absolute; z-index: 2; }
+  .sh.top { top: 0; left: 0; right: 165px; height: 52px; }
+  .sh.bot { left: 0; right: 0; bottom: 0; height: 52px; }
+  .sh.dark { background: #000; }
+  .fsb { position: absolute; z-index: 3; right: 8px; bottom: 8px; width: 44px; height: 36px; padding: 0; border-radius: 10px;
+         background: rgba(60,60,60,.85); color: #fff; font-size: 16px; opacity: .65; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .row button { flex: 1; width: auto; padding: 10px 12px; font-size: 14px; font-weight: 500; background: transparent; color: var(--soft); border: 1px solid var(--line); }
   .done { padding: 22px 8px; text-align: center; color: var(--soft); }
@@ -234,38 +241,58 @@
     card.appendChild(btn);
     btn.addEventListener("click", function () {
       btn.remove();
-      var ui = shell({});
+      var frame = el("div", "frame");
       var slot = el("div", "slot");
-      ui.frame.insertBefore(slot, ui.frame.firstChild);
-      card.appendChild(ui.frame);
+      var top = el("div", "sh top"), bot = el("div", "sh bot"); // titolo e canale; link, "altri video" e logo
+      var veil = el("div", "veil");
+      var resume = el("button", null, "Riprendi");
+      veil.appendChild(resume);
+      var fsb = el("button", "fsb", "⛶");
+      fsb.setAttribute("aria-label", "Schermo intero");
+      frame.appendChild(slot); frame.appendChild(top); frame.appendChild(bot); frame.appendChild(veil);
+      if (frame.requestFullscreen) frame.appendChild(fsb);
+      card.appendChild(frame);
       var row = el("div", "row");
       var bAd = el("button", null, "Salta la pubblicità");
-      var bCc = el("button", null, "Sottotitoli: no");
-      var bSp = el("button", null, "Velocità 1×");
-      row.appendChild(bAd); row.appendChild(bCc); row.appendChild(bSp);
+      row.appendChild(bAd);
       card.appendChild(row);
-      bAd.addEventListener("click", function () { ui.unlock(10000); });
+
+      var darkTimer = null;
+      function flash() { // quando compaiono i comandi, oscura le zone dei link per qualche secondo
+        top.classList.add("dark"); bot.classList.add("dark");
+        clearTimeout(darkTimer);
+        darkTimer = setTimeout(function () { top.classList.remove("dark"); bot.classList.remove("dark"); }, 4000);
+      }
+      bAd.addEventListener("click", function () {
+        top.style.display = bot.style.display = "none";
+        setTimeout(function () { top.style.display = bot.style.display = ""; }, 10000);
+      });
+      fsb.addEventListener("click", function () {
+        try {
+          if (document.fullscreenElement) { document.exitFullscreen(); return; }
+          var pr = frame.requestFullscreen();
+          if (pr && pr.then) pr.then(function () {
+            try { var l = screen.orientation.lock("landscape"); if (l && l.catch) l.catch(function () {}); } catch (x) {}
+          }).catch(function () {});
+        } catch (x) {}
+      });
+
       withYT(function () {
-        var poll = null, cc = false, ccInit = false, rates = [1, 1.25, 1.5, 2], ri = 0;
+        var gone = false;
         function finish(text) {
-          clearInterval(poll); row.remove(); ui.close();
+          gone = true; row.remove();
+          try { if (document.fullscreenElement) document.exitFullscreen(); } catch (x) {}
+          frame.remove();
           card.appendChild(el("p", "done", text));
         }
         var player = new window.YT.Player(slot, {
           videoId: item.id,
           host: "https://www.youtube-nocookie.com",
-          playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, fs: 0, controls: 0, disablekb: 1, iv_load_policy: 3 },
+          playerVars: { autoplay: 1, rel: 0, playsinline: 1, fs: 0, iv_load_policy: 3 },
           events: {
-            onReady: function () {
-              poll = setInterval(function () {
-                try {
-                  var st = player.getPlayerState();
-                  if (st === 1 || st === 2) ui.update(st === 2, player.getCurrentTime(), player.getDuration());
-                } catch (x) {}
-              }, 500);
-            },
             onStateChange: function (e) {
-              if (e.data === 1 && !ccInit) { ccInit = true; try { player.unloadModule("captions"); } catch (x) {} }
+              if (e.data === 2) veil.classList.add("on"); // in pausa copre i video consigliati
+              if (e.data === 1 || e.data === 3) veil.classList.remove("on");
               if (e.data === 0) {
                 try { player.destroy(); } catch (x) {}
                 finish(index + 1 < total ? "Finito. Sotto c'è il prossimo." : "Finito. Puoi chiudere la pagina.");
@@ -274,19 +301,18 @@
             onError: function () { finish("Questo video non si lascia vedere qui dentro."); }
           }
         });
-        ui.api.toggle = function () { try { player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); } catch (x) {} };
-        ui.api.play = function () { try { player.playVideo(); } catch (x) {} };
-        ui.api.seek = function (sec) { try { player.seekTo(sec, true); } catch (x) {} };
-        bCc.addEventListener("click", function () {
-          cc = !cc;
-          try { cc ? player.loadModule("captions") : player.unloadModule("captions"); } catch (x) {}
-          bCc.textContent = "Sottotitoli: " + (cc ? "sì" : "no");
+        resume.addEventListener("click", function () { try { player.playVideo(); } catch (x) {} });
+        // un tocco dentro il lettore toglie il fuoco alla pagina: è il segnale che i comandi sono comparsi
+        window.addEventListener("blur", function () {
+          if (gone) return;
+          var fr = null;
+          try { fr = player.getIframe(); } catch (x) {}
+          if (fr && document.activeElement === fr) {
+            flash();
+            setTimeout(function () { try { window.focus(); } catch (x) {} }, 60);
+          }
         });
-        bSp.addEventListener("click", function () {
-          ri = (ri + 1) % rates.length;
-          try { player.setPlaybackRate(rates[ri]); } catch (x) {}
-          bSp.textContent = "Velocità " + String(rates[ri]).replace(".", ",") + "×";
-        });
+        flash();
       });
     });
   }
