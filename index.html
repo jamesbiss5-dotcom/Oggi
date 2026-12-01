@@ -31,17 +31,21 @@
            background: var(--accent); color: var(--accent-ink); width: 100%; cursor: pointer; }
   button:active { transform: translateY(1px); }
   .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
+  .frame.audio { aspect-ratio: auto; height: 232px; }
   .frame iframe, .frame > .slot { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .shield { position: absolute; left: 0; right: 72px; top: 0; height: 52px; z-index: 2; }
-  .shield.wide { right: 0; height: 60px; }
-  .paused { position: absolute; inset: 0; z-index: 3; background: var(--card); display: none; align-items: center; justify-content: center; padding: 24px; }
-  .paused.on { display: flex; }
-  .paused button { max-width: 260px; }
-  .ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); margin-top: 10px; }
   .frame:fullscreen { border-radius: 0; aspect-ratio: auto; width: 100vw; height: 100vh; }
-  .open { display: block; margin-top: 12px; text-align: center; font-weight: 600; color: var(--accent); text-decoration: none; padding: 10px; }
-  .card ul { margin: 0 0 16px; padding-left: 20px; } .card li { margin: 0 0 6px; }
-  .spot iframe { width: 100%; height: 232px; border: 0; border-radius: 12px; display: block; }
+  .cover { position: absolute; inset: 0; z-index: 2; }
+  .veil { position: absolute; inset: 0; z-index: 3; background: var(--card); display: none; align-items: center; justify-content: center; padding: 24px 24px 64px; }
+  .veil.on { display: flex; }
+  .veil button { max-width: 260px; }
+  .ctl { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: none; align-items: center; gap: 8px;
+         padding: 10px 12px; background: linear-gradient(transparent, rgba(0,0,0,.8)); color: #fff; }
+  .ctl.on { display: flex; }
+  .ctl button { width: auto; min-width: 44px; padding: 8px 12px; border-radius: 10px; background: rgba(60,60,60,.85); color: #fff; font-size: 15px; }
+  .ctl input[type=range] { flex: 1; min-width: 40px; accent-color: var(--accent); }
+  .ctl .time { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .row button { flex: 1; width: auto; padding: 10px 12px; font-size: 14px; font-weight: 500; background: transparent; color: var(--soft); border: 1px solid var(--line); }
   .done { padding: 22px 8px; text-align: center; color: var(--soft); }
   .note { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; margin: 0 0 20px; }
   footer { margin-top: 36px; font-size: 14px; color: var(--soft); }
@@ -100,7 +104,78 @@
     return out.slice(0, 5);
   }
 
-  // ---- lettore YouTube: sparisce a fine video, così non restano i consigliati
+  function fmt(s) {
+    s = Math.max(0, Math.floor(s || 0));
+    var hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+    return (hh ? hh + ":" + (mm < 10 ? "0" : "") : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
+  }
+
+  // Cornice con comandi nostri: il lettore vero sta sotto una copertura,
+  // così titoli, loghi, "altri video" e link alle app non si possono toccare.
+  function shell(opts) {
+    var frame = el("div", "frame" + (opts.audio ? " audio" : ""));
+    var cover = el("div", "cover");
+    var veil = el("div", "veil" + (opts.startVeiled ? " on" : ""));
+    var big = el("button", null, opts.startLabel || "Riprendi");
+    veil.appendChild(big);
+    var ctl = el("div", "ctl" + (opts.startVeiled ? " on" : ""));
+    var bPlay = el("button", null, "▶");
+    bPlay.setAttribute("aria-label", "Play o pausa");
+    var time = el("span", "time", "0:00");
+    var range = document.createElement("input");
+    range.type = "range"; range.min = 0; range.max = 0; range.step = 1; range.value = 0;
+    range.setAttribute("aria-label", "Posizione");
+    var bFull = el("button", null, "⛶");
+    bFull.setAttribute("aria-label", "Schermo intero");
+    ctl.appendChild(bPlay); ctl.appendChild(time); ctl.appendChild(range);
+    if (frame.requestFullscreen && !opts.audio) ctl.appendChild(bFull);
+    frame.appendChild(cover); frame.appendChild(veil); frame.appendChild(ctl);
+
+    var api = { toggle: function () {}, play: function () {}, seek: function () {} };
+    var paused = true, dragging = false, timer = null, dur = 0;
+
+    function showCtl() {
+      ctl.classList.add("on");
+      clearTimeout(timer);
+      if (!paused) timer = setTimeout(function () { if (!paused && !dragging) ctl.classList.remove("on"); }, 3500);
+    }
+    cover.addEventListener("click", showCtl);
+    big.addEventListener("click", function () { api.play(); });
+    bPlay.addEventListener("click", function () { api.toggle(); showCtl(); });
+    range.addEventListener("input", function () { dragging = true; time.textContent = fmt(range.value) + " / " + fmt(dur); showCtl(); });
+    range.addEventListener("change", function () { api.seek(Number(range.value)); dragging = false; showCtl(); });
+    bFull.addEventListener("click", function () {
+      try {
+        if (document.fullscreenElement) { document.exitFullscreen(); return; }
+        var pr = frame.requestFullscreen();
+        if (pr && pr.then) pr.then(function () {
+          try { var l = screen.orientation.lock("landscape"); if (l && l.catch) l.catch(function () {}); } catch (x) {}
+        }).catch(function () {});
+      } catch (x) {}
+    });
+
+    return {
+      frame: frame, cover: cover, veil: veil, ctl: ctl, api: api,
+      update: function (isPaused, pos, d) {
+        if (d > 0) { dur = d; range.max = Math.floor(d); }
+        if (!dragging) { range.value = Math.floor(pos || 0); time.textContent = fmt(pos) + " / " + fmt(dur); }
+        if (isPaused !== paused) {
+          paused = isPaused;
+          big.textContent = "Riprendi";
+          bPlay.textContent = paused ? "▶" : "❚❚";
+          veil.classList.toggle("on", paused); // in pausa copre consigliati e inviti ad aprire l'app
+          showCtl();
+        }
+      },
+      unlock: function (ms) { // lascia toccare il lettore vero per qualche secondo (es. "Salta annuncio")
+        cover.style.display = "none"; veil.classList.remove("on"); ctl.classList.remove("on");
+        setTimeout(function () { cover.style.display = ""; }, ms);
+      },
+      giveUp: function () { cover.style.display = "none"; veil.classList.remove("on"); ctl.remove(); },
+      close: function () { try { if (document.fullscreenElement) document.exitFullscreen(); } catch (x) {} frame.remove(); }
+    };
+  }
+
   var ytQueue = [], ytLoading = false;
   function withYT(fn) {
     if (window.YT && window.YT.Player) return fn();
@@ -113,83 +188,108 @@
     document.head.appendChild(s);
   }
 
+  function spotifyCard(card, item, index, total) {
+    var ORIGIN = "https://open.spotify.com";
+    var ui = shell({ audio: item.k === "s", startVeiled: true, startLabel: item.k === "v" ? "Guarda" : "Ascolta" });
+    var f = document.createElement("iframe");
+    f.className = "slot";
+    f.src = ORIGIN + "/embed/episode/" + item.id + (item.k === "v" ? "/video" : "");
+    f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+    f.title = "Episodio";
+    ui.frame.insertBefore(f, ui.frame.firstChild);
+    card.appendChild(ui.frame);
+    var paused = true, heard = false, asked = false, ended = false;
+    function send(msg) { try { f.contentWindow.postMessage(msg, ORIGIN); } catch (x) {} }
+    ui.api.toggle = function () { send({ command: "toggle" }); };
+    ui.api.play = function () {
+      if (paused) send({ command: "toggle" });
+      if (!asked) { asked = true; setTimeout(function () { if (!heard) ui.giveUp(); }, 6000); } // se non risponde, lascia i comandi originali
+    };
+    ui.api.seek = function (sec) { send({ command: "seek", timestamp: sec }); };
+    window.addEventListener("message", function (e) {
+      if (e.source !== f.contentWindow || e.origin !== ORIGIN || ended) return;
+      var d = e.data || {};
+      if (d.type !== "playback_update" || !d.payload) return;
+      var pl = d.payload;
+      if (!pl.isPaused) heard = true;
+      paused = !!pl.isPaused;
+      var dur = (pl.duration || 0) / 1000, pos = (pl.position || 0) / 1000;
+      if (asked || !paused) ui.update(paused && !pl.isBuffering, pos, dur);
+      if (heard && paused && dur > 0 && pos >= dur - 2) {
+        ended = true; ui.close();
+        card.appendChild(el("p", "done", index + 1 < total ? "Finito. Sotto c'è il prossimo." : "Finito. Puoi chiudere la pagina."));
+      }
+    });
+  }
+
+  function youtubeCard(card, item, index, total) {
+    var btn = el("button", null, "Guarda");
+    card.appendChild(btn);
+    btn.addEventListener("click", function () {
+      btn.remove();
+      var ui = shell({});
+      var slot = el("div", "slot");
+      ui.frame.insertBefore(slot, ui.frame.firstChild);
+      card.appendChild(ui.frame);
+      var row = el("div", "row");
+      var bAd = el("button", null, "Salta la pubblicità");
+      var bCc = el("button", null, "Sottotitoli: no");
+      var bSp = el("button", null, "Velocità 1×");
+      row.appendChild(bAd); row.appendChild(bCc); row.appendChild(bSp);
+      card.appendChild(row);
+      bAd.addEventListener("click", function () { ui.unlock(10000); });
+      withYT(function () {
+        var poll = null, cc = false, ccInit = false, rates = [1, 1.25, 1.5, 2], ri = 0;
+        function finish(text) {
+          clearInterval(poll); row.remove(); ui.close();
+          card.appendChild(el("p", "done", text));
+        }
+        var player = new window.YT.Player(slot, {
+          videoId: item.id,
+          host: "https://www.youtube-nocookie.com",
+          playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, fs: 0, controls: 0, disablekb: 1, iv_load_policy: 3 },
+          events: {
+            onReady: function () {
+              poll = setInterval(function () {
+                try {
+                  var st = player.getPlayerState();
+                  if (st === 1 || st === 2) ui.update(st === 2, player.getCurrentTime(), player.getDuration());
+                } catch (x) {}
+              }, 500);
+            },
+            onStateChange: function (e) {
+              if (e.data === 1 && !ccInit) { ccInit = true; try { player.unloadModule("captions"); } catch (x) {} }
+              if (e.data === 0) {
+                try { player.destroy(); } catch (x) {}
+                finish(index + 1 < total ? "Finito. Sotto c'è il prossimo." : "Finito. Puoi chiudere la pagina.");
+              }
+            },
+            onError: function () { finish("Questo video non si lascia vedere qui dentro."); }
+          }
+        });
+        ui.api.toggle = function () { try { player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); } catch (x) {} };
+        ui.api.play = function () { try { player.playVideo(); } catch (x) {} };
+        ui.api.seek = function (sec) { try { player.seekTo(sec, true); } catch (x) {} };
+        bCc.addEventListener("click", function () {
+          cc = !cc;
+          try { cc ? player.loadModule("captions") : player.unloadModule("captions"); } catch (x) {}
+          bCc.textContent = "Sottotitoli: " + (cc ? "sì" : "no");
+        });
+        bSp.addEventListener("click", function () {
+          ri = (ri + 1) % rates.length;
+          try { player.setPlaybackRate(rates[ri]); } catch (x) {}
+          bSp.textContent = "Velocità " + String(rates[ri]).replace(".", ",") + "×";
+        });
+      });
+    });
+  }
+
   function itemCard(item, index, total) {
     var card = el("section", "card");
     var label = item.k === "y" ? "Video" : "Episodio";
     card.appendChild(el("h2", null, item.n || (label + (total > 1 ? " " + (index + 1) : ""))));
     card.appendChild(el("p", "kind", (item.k === "y" ? "YouTube" : "Spotify") + (total > 1 ? " · " + (index + 1) + " di " + total : "")));
-
-    if (item.k === "s" || item.k === "v") {
-      var box = el("div", item.k === "v" ? "frame" : "spot");
-      var f = document.createElement("iframe");
-      f.src = "https://open.spotify.com/embed/episode/" + item.id + (item.k === "v" ? "/video" : "");
-      f.setAttribute("allowfullscreen", "");
-      f.allow = "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
-      f.loading = "lazy";
-      f.title = "Episodio";
-      box.appendChild(f);
-      if (item.k === "v") box.appendChild(el("div", "shield wide"));
-      card.appendChild(box);
-      var a = el("a", "open", "Apri l'episodio intero in Spotify");
-      a.href = "https://open.spotify.com/episode/" + item.id;
-      a.rel = "noopener";
-      card.appendChild(a);
-      return card;
-    }
-
-    var btn = el("button", null, "Guarda");
-    card.appendChild(btn);
-    btn.addEventListener("click", function () {
-      btn.remove();
-      var frame = el("div", "frame");
-      var slot = el("div", "slot");
-      frame.appendChild(slot);
-      frame.appendChild(el("div", "shield")); // copre il titolo che porterebbe su YouTube
-      var paused = el("div", "paused"); // in pausa copre i video consigliati
-      var resume = el("button", null, "Riprendi");
-      paused.appendChild(resume);
-      frame.appendChild(paused);
-      card.appendChild(frame);
-      var full = null;
-      if (frame.requestFullscreen) {
-        full = el("button", "ghost", "Schermo intero");
-        card.appendChild(full);
-        full.addEventListener("click", function () {
-          try {
-            var pr = frame.requestFullscreen();
-            if (pr && pr.then) pr.then(function () {
-              try { var l = screen.orientation.lock("landscape"); if (l && l.catch) l.catch(function () {}); } catch (x) {}
-            }).catch(function () {});
-          } catch (x) {}
-        });
-      }
-      withYT(function () {
-        var player = new window.YT.Player(slot, {
-          videoId: item.id,
-          host: "https://www.youtube-nocookie.com",
-          playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, fs: 0 },
-          events: {
-            onStateChange: function (e) {
-              if (e.data === 2) paused.classList.add("on");
-              if (e.data === 1 || e.data === 3) paused.classList.remove("on");
-              if (e.data === 0) { // finito
-                try { if (document.fullscreenElement) document.exitFullscreen(); } catch (x) {}
-                try { player.destroy(); } catch (x) {}
-                if (full) full.remove();
-                frame.remove();
-                card.appendChild(el("p", "done", index + 1 < total ? "Finito. Sotto c'è il prossimo." : "Finito. Puoi chiudere la pagina."));
-              }
-            },
-            onError: function () {
-              if (full) full.remove();
-              frame.remove();
-              card.appendChild(el("p", "done", "Questo video non si lascia vedere qui dentro."));
-            }
-          }
-        });
-        resume.addEventListener("click", function () { try { player.playVideo(); } catch (x) {} });
-      });
-    });
+    if (item.k === "y") youtubeCard(card, item, index, total); else spotifyCard(card, item, index, total);
     return card;
   }
 
