@@ -70,6 +70,7 @@
          background: rgba(70,70,70,.95); color: #fff; font-size: 17px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .row button { flex: 1; width: auto; padding: 10px 12px; font-size: 14px; font-weight: 500; background: transparent; color: var(--soft); border: 1px solid var(--line); }
+  .open { color: var(--accent); font-weight: 600; }
   .done { padding: 22px 8px; text-align: center; color: var(--soft); }
   .note { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; margin: 0 0 20px; }
   footer { margin-top: 36px; font-size: 14px; color: var(--soft); }
@@ -238,6 +239,16 @@
       if (!pl.isPaused) heard = true;
       paused = !!pl.isPaused;
       var dur = (pl.duration || 0) / 1000, pos = (pl.position || 0) / 1000;
+      if (item.k === "s" && dur > 0 && dur <= 61 && !ended) {
+        // senza accesso, Spotify dà solo un minuto degli episodi solo audio: qui non si può sentire intero
+        ended = true; send({ command: "pause" }); ui.close();
+        var note = el("p", "done", "Di questo episodio Spotify qui fa sentire solo un minuto. ");
+        var a = el("a", "open", "Aprilo in Spotify");
+        a.href = ORIGIN + "/episode/" + item.id; a.rel = "noopener";
+        note.appendChild(a);
+        card.appendChild(note);
+        return;
+      }
       if (asked || !paused) ui.update(paused && !pl.isBuffering, pos, dur);
       if (heard && paused && dur > 0 && pos >= dur - 2) {
         ended = true; ui.close();
