@@ -66,6 +66,12 @@
   .frame.yt.fs.open .tap { display: none; }
   .frame.yt.fs .sh, .frame.yt.fs .fsb { display: none; }
   .frame.yt.fs.dark .sh, .frame.yt.fs.dark .fsb { display: block; }
+  /* "Pubblicità": scopre per 8 secondi la fascia in basso, dove YouTube mette "Salta annuncio" */
+  .adb { position: absolute; z-index: 3; left: 10px; bottom: 12px; width: auto; height: 40px; padding: 0 14px; border-radius: 10px;
+         background: rgba(70,70,70,.95); color: #fff; font-size: 13px; font-weight: 500; }
+  .frame.yt.fs .adb { display: none; }
+  .frame.yt.fs.dark .adb { display: block; }
+  .frame.yt.adopen .sh.bot, .frame.yt.adopen .fsb, .frame.yt.adopen .adb { display: none !important; }
   .fsb { position: absolute; z-index: 3; right: 10px; bottom: 12px; width: 48px; height: 40px; padding: 0; border-radius: 10px;
          background: rgba(70,70,70,.95); color: #fff; font-size: 17px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -273,10 +279,28 @@
       var tap = el("div", "tap");
       frame.appendChild(slot); frame.appendChild(top); frame.appendChild(bot); frame.appendChild(tap); frame.appendChild(veil);
       var t1 = null, t2 = null;
-      function idle() { clearTimeout(t1); clearTimeout(t2); frame.classList.remove("open"); frame.classList.remove("dark"); }
+      var t3 = null;
+      function idle() {
+        clearTimeout(t1); clearTimeout(t2); clearTimeout(t3);
+        frame.classList.remove("open"); frame.classList.remove("dark"); frame.classList.remove("adopen");
+      }
+      adb.addEventListener("click", function () {
+        var fs = frame.classList.contains("fs");
+        clearTimeout(t1); clearTimeout(t2); clearTimeout(t3);
+        frame.classList.add("adopen");
+        if (fs) { frame.classList.add("dark"); frame.classList.add("open"); }
+        t3 = setTimeout(function () {
+          frame.classList.remove("adopen");
+          if (frame.classList.contains("fs")) {
+            frame.classList.remove("open");
+            t2 = setTimeout(function () { frame.classList.remove("dark"); }, 4500);
+          }
+        }, 8000);
+      });
       tap.addEventListener("click", function () {
         // primo tocco: fasce nere e lettore toccabile per 6 secondi; poi torna la copertura,
         // e le fasce restano ancora 4,5 secondi, finché i comandi di YouTube sono spariti
+        if (frame.classList.contains("adopen")) return;
         clearTimeout(t1); clearTimeout(t2);
         frame.classList.add("dark"); frame.classList.add("open");
         t1 = setTimeout(function () {
@@ -289,6 +313,8 @@
         frame.classList.toggle("fs", document.fullscreenElement === frame);
       });
       if (frame.requestFullscreen) frame.appendChild(fsb);
+      var adb = el("button", "adb", "Salta pubblicità");
+      frame.appendChild(adb);
       card.appendChild(frame);
       fsb.addEventListener("click", function () {
         try {
