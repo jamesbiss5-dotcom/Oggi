@@ -88,7 +88,7 @@
     var titles = t ? t.split("|") : [];
     var out = [];
     (v || "").split(",").forEach(function (raw, i) {
-      var m = /^([ys])\.([A-Za-z0-9_-]{6,40})$/.exec(raw.trim());
+      var m = /^([ysv])\.([A-Za-z0-9_-]{6,40})$/.exec(raw.trim());
       if (m) out.push({ k: m[1], id: m[2], n: (titles[i] || "").slice(0, 200) });
     });
     return out.slice(0, 5);
@@ -113,10 +113,11 @@
     card.appendChild(el("h2", null, item.n || (label + (total > 1 ? " " + (index + 1) : ""))));
     card.appendChild(el("p", "kind", (item.k === "y" ? "YouTube" : "Spotify") + (total > 1 ? " · " + (index + 1) + " di " + total : "")));
 
-    if (item.k === "s") {
-      var box = el("div", "spot");
+    if (item.k === "s" || item.k === "v") {
+      var box = el("div", item.k === "v" ? "frame" : "spot");
       var f = document.createElement("iframe");
-      f.src = "https://open.spotify.com/embed/episode/" + item.id;
+      f.src = "https://open.spotify.com/embed/episode/" + item.id + (item.k === "v" ? "/video" : "");
+      f.setAttribute("allowfullscreen", "");
       f.allow = "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
       f.loading = "lazy";
       f.title = "Episodio";
