@@ -31,8 +31,10 @@
            background: var(--accent); color: var(--accent-ink); width: 100%; cursor: pointer; }
   button:active { transform: translateY(1px); }
   .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
-  .frame iframe, .frame > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .shield { position: absolute; left: 0; right: 0; top: 0; height: 64px; z-index: 2; }
+  .frame iframe, .frame > .slot { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .shield { position: absolute; left: 0; right: 72px; top: 0; height: 52px; z-index: 2; }
+  .open { display: block; margin-top: 12px; text-align: center; font-weight: 600; color: var(--accent); text-decoration: none; padding: 10px; }
+  .card ul { margin: 0 0 16px; padding-left: 20px; } .card li { margin: 0 0 6px; }
   .spot iframe { width: 100%; height: 232px; border: 0; border-radius: 12px; display: block; }
   .done { padding: 22px 8px; text-align: center; color: var(--soft); }
   .note { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; margin: 0 0 20px; }
@@ -120,6 +122,10 @@
       f.title = "Episodio";
       box.appendChild(f);
       card.appendChild(box);
+      var a = el("a", "open", "Apri l'episodio intero in Spotify");
+      a.href = "https://open.spotify.com/episode/" + item.id;
+      a.rel = "noopener";
+      card.appendChild(a);
       return card;
     }
 
@@ -128,7 +134,7 @@
     btn.addEventListener("click", function () {
       btn.remove();
       var frame = el("div", "frame");
-      var slot = el("div");
+      var slot = el("div", "slot");
       frame.appendChild(slot);
       frame.appendChild(el("div", "shield")); // copre il titolo che porterebbe su YouTube
       card.appendChild(frame);
@@ -167,6 +173,7 @@
     clear();
     app.appendChild(el("p", "eyebrow", niceDate(day) + " · " + NAMES[choice.c]));
     app.appendChild(el("h1", null, "Per oggi hai scelto questo."));
+    app.appendChild(el("p", "soft", "L'altra proposta resta chiusa fino a domani."));
     if (blockedTried) {
       var note = el("p", "note", "Oggi avevi già scelto " + NAMES[choice.c].toLowerCase() + ". " + NAMES[blockedTried] + " resta chiuso fino a domani.");
       app.appendChild(note);
@@ -175,40 +182,45 @@
     app.appendChild(el("footer", null, "Finito quello che c'è qui, hai finito. Buona serata."));
   }
 
-  function showConfirm(day, c, items) {
+  function showPick(day, sets) {
     clear();
-    var other = c === "a" ? "s" : "a";
     app.appendChild(el("p", "eyebrow", niceDate(day)));
-    app.appendChild(el("h1", null, "Scegli " + NAMES[c].toLowerCase() + "?"));
-    app.appendChild(el("p", null, "Se confermi, per oggi vedi solo questo. " + NAMES[other] + " si chiude fino a domani."));
-    var card = el("section", "card");
-    items.forEach(function (it, i) {
-      card.appendChild(el("p", i ? "soft" : null, (it.n || ((it.k === "y" ? "Video" : "Episodio") + " " + (i + 1)))));
-    });
-    var btn = el("button", null, "Confermo: " + NAMES[c].toLowerCase());
-    card.appendChild(btn);
-    app.appendChild(card);
-    app.appendChild(el("p", "soft", "Se hai toccato per sbaglio, chiudi la pagina e torna alla mail: non è stato scelto niente."));
-    btn.addEventListener("click", function () {
-      var choice = { c: c, i: items };
-      var kept = save(day, choice);
-      showChoice(day, choice, null);
-      if (!kept) app.insertBefore(el("p", "note", "Questo browser non mi lascia ricordare la scelta: il blocco oggi non funziona."), app.children[2]);
+    app.appendChild(el("h1", null, "Oggi ti consiglio"));
+    var both = sets.a.length && sets.s.length;
+    app.appendChild(el("p", null, both ? "Scegline uno. L'altro si chiude fino a domani." : "Oggi c'è solo questo."));
+    ["a", "s"].forEach(function (c) {
+      var items = sets[c];
+      if (!items.length) return;
+      var card = el("section", "card");
+      card.appendChild(el("p", "kind", NAMES[c]));
+      var ul = el("ul");
+      items.forEach(function (it, i) {
+        ul.appendChild(el("li", null, it.n || ((it.k === "y" ? "Video" : "Episodio") + " " + (i + 1))));
+      });
+      card.appendChild(ul);
+      var btn = el("button", null, "Scelgo " + NAMES[c].toLowerCase());
+      card.appendChild(btn);
+      app.appendChild(card);
+      btn.addEventListener("click", function () {
+        var choice = { c: c, i: items };
+        var kept = save(day, choice);
+        showChoice(day, choice, null);
+        window.scrollTo(0, 0);
+        if (!kept) app.insertBefore(el("p", "note", "Questo browser non mi lascia ricordare la scelta: il blocco oggi non funziona."), app.children[2]);
+      });
     });
   }
 
   var q = new URLSearchParams(window.location.search);
   var day = q.get("d") || "";
-  var c = q.get("c") || "";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !NAMES[c]) return showEmpty();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return showEmpty();
 
   var already = load(day);
-  if (already && NAMES[already.c] && Array.isArray(already.i)) {
-    return showChoice(day, already, already.c !== c ? c : null);
-  }
-  var items = parseItems(q.get("v"), q.get("t"));
-  if (!items.length) return showEmpty();
-  showConfirm(day, c, items);
+  if (already && NAMES[already.c] && Array.isArray(already.i)) return showChoice(day, already, null);
+
+  var sets = { a: parseItems(q.get("a"), q.get("ta")), s: parseItems(q.get("s"), q.get("ts")) };
+  if (!sets.a.length && !sets.s.length) return showEmpty();
+  showPick(day, sets);
 })();
 </script>
 </body>
