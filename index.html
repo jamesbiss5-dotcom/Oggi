@@ -277,6 +277,7 @@
       var fsb = el("button", "fsb", "⛶");
       fsb.setAttribute("aria-label", "Schermo intero");
       var tap = el("div", "tap");
+      var adb = el("button", "adb", "Salta pubblicità");
       frame.appendChild(slot); frame.appendChild(top); frame.appendChild(bot); frame.appendChild(tap); frame.appendChild(veil);
       var t1 = null, t2 = null;
       var t3 = null;
@@ -313,7 +314,6 @@
         frame.classList.toggle("fs", document.fullscreenElement === frame);
       });
       if (frame.requestFullscreen) frame.appendChild(fsb);
-      var adb = el("button", "adb", "Salta pubblicità");
       frame.appendChild(adb);
       card.appendChild(frame);
       fsb.addEventListener("click", function () {
