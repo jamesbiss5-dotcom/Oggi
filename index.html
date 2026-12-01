@@ -58,6 +58,14 @@
   .sh { position: absolute; z-index: 2; background: #000; }
   .sh.top { top: 0; left: 0; right: 168px; height: 64px; }
   .sh.bot { left: 0; right: 0; bottom: 0; height: 64px; }
+  /* A schermo intero il video riempie tutto, quindi le fasce nere coprirebbero l'immagine:
+     lì compaiono solo dopo un tocco. Regola fissa: o c'è la copertura trasparente (.tap) che ferma ogni tocco,
+     o ci sono le fasce nere sui link. Mai nessuna delle due. */
+  .frame.yt .tap { position: absolute; inset: 0; z-index: 2; display: none; }
+  .frame.yt.fs .tap { display: block; }
+  .frame.yt.fs.open .tap { display: none; }
+  .frame.yt.fs .sh, .frame.yt.fs .fsb { display: none; }
+  .frame.yt.fs.dark .sh, .frame.yt.fs.dark .fsb { display: block; }
   .fsb { position: absolute; z-index: 3; right: 10px; bottom: 12px; width: 48px; height: 40px; padding: 0; border-radius: 10px;
          background: rgba(70,70,70,.95); color: #fff; font-size: 17px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -251,7 +259,24 @@
       veil.appendChild(resume);
       var fsb = el("button", "fsb", "⛶");
       fsb.setAttribute("aria-label", "Schermo intero");
-      frame.appendChild(slot); frame.appendChild(top); frame.appendChild(bot); frame.appendChild(veil);
+      var tap = el("div", "tap");
+      frame.appendChild(slot); frame.appendChild(top); frame.appendChild(bot); frame.appendChild(tap); frame.appendChild(veil);
+      var t1 = null, t2 = null;
+      function idle() { clearTimeout(t1); clearTimeout(t2); frame.classList.remove("open"); frame.classList.remove("dark"); }
+      tap.addEventListener("click", function () {
+        // primo tocco: fasce nere e lettore toccabile per 6 secondi; poi torna la copertura,
+        // e le fasce restano ancora 4,5 secondi, finché i comandi di YouTube sono spariti
+        clearTimeout(t1); clearTimeout(t2);
+        frame.classList.add("dark"); frame.classList.add("open");
+        t1 = setTimeout(function () {
+          frame.classList.remove("open");
+          t2 = setTimeout(function () { frame.classList.remove("dark"); }, 4500);
+        }, 6000);
+      });
+      document.addEventListener("fullscreenchange", function () {
+        idle();
+        frame.classList.toggle("fs", document.fullscreenElement === frame);
+      });
       if (frame.requestFullscreen) frame.appendChild(fsb);
       card.appendChild(frame);
       fsb.addEventListener("click", function () {
