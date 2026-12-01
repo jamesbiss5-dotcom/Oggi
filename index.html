@@ -34,7 +34,7 @@
   .frame.audio { aspect-ratio: auto; height: 232px; }
   .frame iframe, .frame > .slot { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   /* Spotify: il lettore è più alto della cornice, così la sua barra del titolo e i suoi comandi restano fuori vista */
-  .frame iframe.sp { inset: auto; top: -90px; left: 50%; transform: translateX(-50%); width: 100%; height: calc(100% + 180px); }
+  .frame iframe.sp { inset: auto; top: -170px; left: 50%; transform: translateX(-50%); width: 100%; height: calc(100% + 340px); }
   .frame:fullscreen iframe.sp { width: min(100vw, calc(100vh * 16 / 9)); }
   .frame.audio { height: 120px; background: var(--card); border: 1px solid var(--line); }
   .frame.audio .cover { background: var(--card); }
@@ -51,13 +51,15 @@
   .ctl button { width: auto; min-width: 44px; padding: 8px 12px; border-radius: 10px; background: rgba(60,60,60,.85); color: #fff; font-size: 15px; }
   .ctl input[type=range] { flex: 1; min-width: 40px; accent-color: var(--accent); }
   .ctl .time { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
-  /* YouTube: comandi originali, con le zone dei link coperte */
-  .sh { position: absolute; z-index: 2; }
-  .sh.top { top: 0; left: 0; right: 165px; height: 52px; }
-  .sh.bot { left: 0; right: 0; bottom: 0; height: 52px; }
-  .sh.dark { background: #000; }
-  .fsb { position: absolute; z-index: 3; right: 8px; bottom: 8px; width: 44px; height: 36px; padding: 0; border-radius: 10px;
-         background: rgba(60,60,60,.85); color: #fff; font-size: 16px; opacity: .65; }
+  /* YouTube: comandi originali. La cornice è più alta del video di 64px sopra e sotto:
+     YouTube mette titolo e riga dei link in quelle due bande, che restano coperte di nero in modo fisso. */
+  .frame.yt { aspect-ratio: auto; height: auto; padding-top: calc(56.25% + 128px); }
+  .frame.yt:fullscreen { padding-top: 0; height: 100vh; }
+  .sh { position: absolute; z-index: 2; background: #000; }
+  .sh.top { top: 0; left: 0; right: 168px; height: 64px; }
+  .sh.bot { left: 0; right: 0; bottom: 0; height: 64px; }
+  .fsb { position: absolute; z-index: 3; right: 10px; bottom: 12px; width: 48px; height: 40px; padding: 0; border-radius: 10px;
+         background: rgba(70,70,70,.95); color: #fff; font-size: 17px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .row button { flex: 1; width: auto; padding: 10px 12px; font-size: 14px; font-weight: 500; background: transparent; color: var(--soft); border: 1px solid var(--line); }
   .done { padding: 22px 8px; text-align: center; color: var(--soft); }
@@ -181,11 +183,6 @@
           showCtl();
         }
       },
-      unlock: function (ms) { // lascia toccare il lettore vero per qualche secondo (es. "Salta annuncio")
-        cover.style.display = "none"; veil.classList.remove("on"); ctl.classList.remove("on");
-        setTimeout(function () { cover.style.display = ""; }, ms);
-      },
-      giveUp: function () { cover.style.display = "none"; veil.classList.remove("on"); ctl.remove(); },
       close: function () { try { if (document.fullscreenElement) document.exitFullscreen(); } catch (x) {} frame.remove(); }
     };
   }
@@ -217,7 +214,10 @@
     ui.api.toggle = function () { send({ command: "toggle" }); };
     ui.api.play = function () {
       if (paused) send({ command: "toggle" });
-      if (!asked) { asked = true; setTimeout(function () { if (!heard) ui.giveUp(); }, 6000); } // se non risponde, lascia i comandi originali
+      if (!asked) {
+        asked = true;
+        setTimeout(function () { if (!heard) card.appendChild(el("p", "done", "Non parte? Ricarica la pagina e riprova.")); }, 12000);
+      }
     };
     ui.api.seek = function (sec) { send({ command: "seek", timestamp: sec }); };
     window.addEventListener("message", function (e) {
@@ -241,7 +241,7 @@
     card.appendChild(btn);
     btn.addEventListener("click", function () {
       btn.remove();
-      var frame = el("div", "frame");
+      var frame = el("div", "frame yt");
       var slot = el("div", "slot");
       var top = el("div", "sh top"), bot = el("div", "sh bot"); // titolo e canale; link, "altri video" e logo
       var veil = el("div", "veil");
@@ -252,21 +252,6 @@
       frame.appendChild(slot); frame.appendChild(top); frame.appendChild(bot); frame.appendChild(veil);
       if (frame.requestFullscreen) frame.appendChild(fsb);
       card.appendChild(frame);
-      var row = el("div", "row");
-      var bAd = el("button", null, "Salta la pubblicità");
-      row.appendChild(bAd);
-      card.appendChild(row);
-
-      var darkTimer = null;
-      function flash() { // quando compaiono i comandi, oscura le zone dei link per qualche secondo
-        top.classList.add("dark"); bot.classList.add("dark");
-        clearTimeout(darkTimer);
-        darkTimer = setTimeout(function () { top.classList.remove("dark"); bot.classList.remove("dark"); }, 4000);
-      }
-      bAd.addEventListener("click", function () {
-        top.style.display = bot.style.display = "none";
-        setTimeout(function () { top.style.display = bot.style.display = ""; }, 10000);
-      });
       fsb.addEventListener("click", function () {
         try {
           if (document.fullscreenElement) { document.exitFullscreen(); return; }
@@ -278,9 +263,7 @@
       });
 
       withYT(function () {
-        var gone = false;
         function finish(text) {
-          gone = true; row.remove();
           try { if (document.fullscreenElement) document.exitFullscreen(); } catch (x) {}
           frame.remove();
           card.appendChild(el("p", "done", text));
@@ -302,17 +285,6 @@
           }
         });
         resume.addEventListener("click", function () { try { player.playVideo(); } catch (x) {} });
-        // un tocco dentro il lettore toglie il fuoco alla pagina: è il segnale che i comandi sono comparsi
-        window.addEventListener("blur", function () {
-          if (gone) return;
-          var fr = null;
-          try { fr = player.getIframe(); } catch (x) {}
-          if (fr && document.activeElement === fr) {
-            flash();
-            setTimeout(function () { try { window.focus(); } catch (x) {} }, 60);
-          }
-        });
-        flash();
       });
     });
   }
