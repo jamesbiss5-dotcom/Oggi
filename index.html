@@ -33,6 +33,13 @@
   .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
   .frame.audio { aspect-ratio: auto; height: 232px; }
   .frame iframe, .frame > .slot { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  /* Spotify: il lettore è più alto della cornice, così la sua barra del titolo e i suoi comandi restano fuori vista */
+  .frame iframe.sp { inset: auto; top: -90px; left: 50%; transform: translateX(-50%); width: 100%; height: calc(100% + 180px); }
+  .frame:fullscreen iframe.sp { width: min(100vw, calc(100vh * 16 / 9)); }
+  .frame.audio { height: 120px; background: var(--card); border: 1px solid var(--line); }
+  .frame.audio .cover { background: var(--card); }
+  .frame.audio .ctl { background: none; color: var(--ink); }
+  .frame.audio .ctl .time { text-shadow: none; }
   .frame:fullscreen { border-radius: 0; aspect-ratio: auto; width: 100vw; height: 100vh; }
   .cover { position: absolute; inset: 0; z-index: 2; }
   .veil { position: absolute; inset: 0; z-index: 3; background: var(--card); display: none; align-items: center; justify-content: center; padding: 24px 24px 64px; }
@@ -192,7 +199,7 @@
     var ORIGIN = "https://open.spotify.com";
     var ui = shell({ audio: item.k === "s", startVeiled: true, startLabel: item.k === "v" ? "Guarda" : "Ascolta" });
     var f = document.createElement("iframe");
-    f.className = "slot";
+    f.className = item.k === "v" ? "slot sp" : "slot";
     f.src = ORIGIN + "/embed/episode/" + item.id + (item.k === "v" ? "/video" : "");
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     f.title = "Episodio";
