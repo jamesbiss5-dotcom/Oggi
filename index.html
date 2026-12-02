@@ -57,7 +57,8 @@
   .frame.yt:fullscreen { padding-top: 0; height: 100vh; }
   .sh { position: absolute; z-index: 2; background: #000; }
   .sh.top { top: 0; left: 0; right: 168px; height: 64px; }
-  .sh.bot { left: 0; right: 0; bottom: 0; height: 64px; }
+  .sh.bot { left: 0; right: 120px; bottom: 0; height: 64px; }
+  .sh.botr { right: 0; width: 120px; bottom: 0; height: 64px; } /* angolo in basso a destra: logo YouTube e "Salta annuncio" */
   /* A schermo intero il video riempie tutto, quindi le fasce nere coprirebbero l'immagine:
      lì compaiono solo dopo un tocco. Regola fissa: o c'è la copertura trasparente (.tap) che ferma ogni tocco,
      o ci sono le fasce nere sui link. Mai nessuna delle due. */
@@ -71,7 +72,7 @@
          background: rgba(70,70,70,.95); color: #fff; font-size: 13px; font-weight: 500; }
   .frame.yt.fs .adb { display: none; }
   .frame.yt.fs.dark .adb { display: block; }
-  .frame.yt.adopen .sh.bot, .frame.yt.adopen .fsb, .frame.yt.adopen .adb { display: none !important; }
+  .frame.yt.adopen .sh.botr, .frame.yt.adopen .fsb { display: none !important; }
   .fsb { position: absolute; z-index: 3; right: 10px; bottom: 12px; width: 48px; height: 40px; padding: 0; border-radius: 10px;
          background: rgba(70,70,70,.95); color: #fff; font-size: 17px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -270,7 +271,7 @@
       btn.remove();
       var frame = el("div", "frame yt");
       var slot = el("div", "slot");
-      var top = el("div", "sh top"), bot = el("div", "sh bot"); // titolo e canale; link, "altri video" e logo
+      var top = el("div", "sh top"), bot = el("div", "sh bot"), botr = el("div", "sh botr"); // titolo e canale; link e "altri video"; logo
       var veil = el("div", "veil");
       var resume = el("button", null, "Riprendi");
       veil.appendChild(resume);
@@ -278,40 +279,50 @@
       fsb.setAttribute("aria-label", "Schermo intero");
       var tap = el("div", "tap");
       var adb = el("button", "adb", "Salta pubblicità");
-      frame.appendChild(slot); frame.appendChild(top); frame.appendChild(bot); frame.appendChild(tap); frame.appendChild(veil);
+      frame.appendChild(slot); frame.appendChild(top); frame.appendChild(bot); frame.appendChild(botr); frame.appendChild(tap); frame.appendChild(veil);
       var t1 = null, t2 = null;
       var t3 = null;
       function idle() {
         clearTimeout(t1); clearTimeout(t2); clearTimeout(t3);
         frame.classList.remove("open"); frame.classList.remove("dark"); frame.classList.remove("adopen");
       }
+      function closeAd() { // richiude l'angolo di "Salta annuncio"
+        clearTimeout(t3);
+        if (!frame.classList.contains("adopen")) return;
+        frame.classList.remove("adopen");
+        if (frame.classList.contains("fs")) {
+          frame.classList.remove("open");
+          clearTimeout(t2);
+          t2 = setTimeout(function () { frame.classList.remove("dark"); }, 3200);
+        }
+      }
       adb.addEventListener("click", function () {
-        var fs = frame.classList.contains("fs");
+        // scopre solo l'angolo in basso a destra, per 6 secondi al massimo;
+        // si richiude prima se il lettore cambia stato (annuncio saltato, parte il video)
         clearTimeout(t1); clearTimeout(t2); clearTimeout(t3);
         frame.classList.add("adopen");
-        if (fs) { frame.classList.add("dark"); frame.classList.add("open"); }
-        t3 = setTimeout(function () {
-          frame.classList.remove("adopen");
-          if (frame.classList.contains("fs")) {
-            frame.classList.remove("open");
-            t2 = setTimeout(function () { frame.classList.remove("dark"); }, 4500);
-          }
-        }, 8000);
+        if (frame.classList.contains("fs")) { frame.classList.add("dark"); frame.classList.add("open"); }
+        t3 = setTimeout(closeAd, 6000);
       });
       tap.addEventListener("click", function () {
-        // primo tocco: fasce nere e lettore toccabile per 6 secondi; poi torna la copertura,
-        // e le fasce restano ancora 4,5 secondi, finché i comandi di YouTube sono spariti
+        // primo tocco: fasce nere e lettore toccabile per 3 secondi; poi torna la copertura,
+        // e le fasce restano ancora 3,2 secondi, finché i comandi di YouTube sono spariti
         if (frame.classList.contains("adopen")) return;
         clearTimeout(t1); clearTimeout(t2);
         frame.classList.add("dark"); frame.classList.add("open");
         t1 = setTimeout(function () {
           frame.classList.remove("open");
-          t2 = setTimeout(function () { frame.classList.remove("dark"); }, 4500);
-        }, 6000);
+          t2 = setTimeout(function () { frame.classList.remove("dark"); }, 3200);
+        }, 3000);
       });
       document.addEventListener("fullscreenchange", function () {
         idle();
-        frame.classList.toggle("fs", document.fullscreenElement === frame);
+        var on = document.fullscreenElement === frame;
+        frame.classList.toggle("fs", on);
+        if (on) { // entrando, i comandi di YouTube possono essere ancora visibili: fasce nere finché spariscono
+          frame.classList.add("dark");
+          t2 = setTimeout(function () { frame.classList.remove("dark"); }, 3500);
+        }
       });
       if (frame.requestFullscreen) frame.appendChild(fsb);
       frame.appendChild(adb);
@@ -338,6 +349,7 @@
           playerVars: { autoplay: 1, rel: 0, playsinline: 1, fs: 0, iv_load_policy: 3 },
           events: {
             onStateChange: function (e) {
+              if (frame.classList.contains("adopen")) setTimeout(closeAd, 400);
               if (e.data === 2) veil.classList.add("on"); // in pausa copre i video consigliati
               if (e.data === 1 || e.data === 3) veil.classList.remove("on");
               if (e.data === 0) {
