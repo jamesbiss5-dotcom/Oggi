@@ -101,13 +101,16 @@
   }
   function clear() { while (app.firstChild) app.removeChild(app.firstChild); }
 
+  // la scelta si ricorda per data + contenuti del link: un secondo link nello stesso giorno, con altri contenuti, riparte da zero
+  var IDS = "";
+  function keyFor(day) { return KEY + day + (IDS ? "|" + IDS : ""); }
   function load(day) {
-    try { var r = window.localStorage.getItem(KEY + day); return r ? JSON.parse(r) : null; }
+    try { var r = window.localStorage.getItem(keyFor(day)); return r ? JSON.parse(r) : null; }
     catch (e) { return null; }
   }
   function save(day, obj) {
     try {
-      window.localStorage.setItem(KEY + day, JSON.stringify(obj));
+      window.localStorage.setItem(keyFor(day), JSON.stringify(obj));
       // tiene solo gli ultimi 30 giorni
       var keys = [];
       for (var i = 0; i < window.localStorage.length; i++) {
@@ -425,6 +428,7 @@
 
   var q = new URLSearchParams(window.location.search);
   var day = q.get("d") || "";
+  IDS = (q.get("a") || "") + "/" + (q.get("s") || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return showEmpty();
 
   var already = load(day);
