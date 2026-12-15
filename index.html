@@ -30,6 +30,7 @@
   button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 14px 20px;
            background: var(--accent); color: var(--accent-ink); width: 100%; cursor: pointer; }
   button:active { transform: translateY(1px); }
+  button:disabled { opacity: .65; cursor: default; }
   .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; overflow: clip; background: #000; }
   .frame.audio { aspect-ratio: auto; height: 232px; }
   .frame iframe, .frame > .slot { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
@@ -481,8 +482,19 @@
     try { stored = window.localStorage.getItem("oggi-mail") || ""; } catch (x) {}
     if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { try { window.localStorage.setItem("oggi-mail", mail); } catch (x) {} }
     else mail = stored;
+    // invio diretto: Google Apps Script di Giacomo. g = id del deployment, k = chiave.
+    // Arrivano dal link della mail (non stanno nel codice pubblico) e il browser li ricorda.
+    var gid = (q2.get("g") || "").trim(), gkey = (q2.get("k") || "").trim();
+    if (/^[A-Za-z0-9_-]{20,120}$/.test(gid) && /^[A-Za-z0-9]{16,64}$/.test(gkey)) {
+      try { window.localStorage.setItem("oggi-gs", JSON.stringify({ g: gid, k: gkey })); } catch (x) {}
+    } else {
+      gid = ""; gkey = "";
+      try { var gs = JSON.parse(window.localStorage.getItem("oggi-gs") || "null"); if (gs && gs.g && gs.k) { gid = gs.g; gkey = gs.k; } } catch (x) {}
+    }
+    var direct = !!(gid && gkey);
+
     var inp = null;
-    if (!mail) {
+    if (!mail && !direct) {
       card.appendChild(el("label", null, "A che indirizzo (lo chiedo solo la prima volta)"));
       inp = document.createElement("input");
       inp.type = "email"; inp.autocomplete = "email"; inp.placeholder = "la tua mail";
@@ -493,15 +505,17 @@
     var pre = el("pre");
     card.appendChild(pre);
 
-    var send = el("button", null, "Apri la mail già scritta →");
+    var send = el("button", null, direct ? "Invia" : "Apri la mail già scritta →");
     send.type = "button";
     card.appendChild(send);
     var alt = el("a", "alt", "");
     alt.href = "#";
     card.appendChild(alt);
     var mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-    alt.textContent = mobile ? "Non si apre? Usa Gmail nel browser" : "Preferisci l'app di posta?";
+    alt.textContent = direct ? "Oppure apri la mail già scritta"
+                             : (mobile ? "Non si apre? Usa Gmail nel browser" : "Preferisci l'app di posta?");
 
+    var sentText = null, sending = false;
     function body() {
       var lines = [];
       if (state.visto) lines.push("Visto: " + cat);
@@ -514,19 +528,25 @@
     function paint() {
       Object.keys(btns).forEach(function (k) { btns[k].classList.toggle("on", state[k]); });
       pre.textContent = "Oggetto: " + subject + "\n\n" + body();
+      if (direct && !sending) {
+        var same = sentText !== null && sentText === body();
+        send.disabled = same;
+        send.textContent = same ? "Inviata ✓" : (sentText !== null ? "Invia di nuovo (testo cambiato)" : "Invia");
+      }
     }
     ta.addEventListener("input", paint);
     paint();
 
+    // null = indirizzo scritto male (si ferma); "" = nessun indirizzo (la mail si apre senza destinatario)
     function target() {
       var to = mail;
       if (!to && inp) {
         to = inp.value.trim();
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { inp.focus(); return ""; }
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { inp.focus(); return null; }
         try { window.localStorage.setItem("oggi-mail", to); } catch (x) {}
         mail = to;
       }
-      return to;
+      return to || "";
     }
     function viaMailto(to) {
       window.location.href = "mailto:" + encodeURIComponent(to) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body());
@@ -536,15 +556,39 @@
               "&su=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body());
       window.open(u, "_blank", "noopener");
     }
+    function openComposer(preferApp) {
+      var to = target(); if (to === null) return false;
+      if (preferApp) viaMailto(to); else viaGmail(to);
+      return true;
+    }
+    function sendDirect() {
+      var text = body();
+      sending = true; send.disabled = true; send.textContent = "Invio…";
+      var ctrl = window.AbortController ? new AbortController() : null;
+      var to = setTimeout(function () { if (ctrl) ctrl.abort(); }, 20000);
+      fetch("https://script.google.com/macros/s/" + gid + "/exec", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" }, // richiesta semplice: niente preflight
+        body: JSON.stringify({ k: gkey, dm: dm, testo: text }),
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (r) { return r.json(); }).then(function (res) {
+        clearTimeout(to); sending = false;
+        if (res && res.ok) { sentText = text; paint(); }
+        else fail(res && res.err);
+      }).catch(function () { clearTimeout(to); sending = false; fail(); });
+    }
+    function fail(why) {
+      send.disabled = false;
+      send.textContent = why === "limite" ? "Troppi invii oggi: usa il link sotto" : "Non è partita: riprova";
+      alt.textContent = "Oppure apri la mail già scritta";
+    }
     send.addEventListener("click", function () {
-      var to = target(); if (!to) return;
-      if (mobile) viaMailto(to); else viaGmail(to);
-      send.textContent = "Aperta: ora premi Invia nella mail";
+      if (direct) { if (!sending) sendDirect(); return; }
+      if (openComposer(mobile)) send.textContent = "Aperta: ora premi Invia nella mail";
     });
     alt.addEventListener("click", function (e) {
       e.preventDefault();
-      var to = target(); if (!to) return;
-      if (mobile) viaGmail(to); else viaMailto(to);
+      if (direct) openComposer(mobile); else openComposer(!mobile);
     });
     return card;
   }
