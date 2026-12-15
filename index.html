@@ -77,6 +77,25 @@
          background: rgba(70,70,70,.95); color: #fff; font-size: 17px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .row button { flex: 1; width: auto; padding: 10px 12px; font-size: 14px; font-weight: 500; background: transparent; color: var(--soft); border: 1px solid var(--line); }
+  /* Spotify su schermo stretto: il cursore va su una riga sua, sopra i bottoni */
+  @media (max-width: 520px) {
+    .ctl { flex-wrap: wrap; row-gap: 6px; }
+    .ctl input[type=range] { order: -1; flex-basis: 100%; }
+    .ctl .time { flex: 1; text-align: right; }
+  }
+  /* Riquadro "Dimmi com'è andata": la risposta alla mail parte da qui */
+  .report .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+  .report .chips button { width: auto; flex: 1 1 auto; padding: 10px 12px; font-size: 14px; font-weight: 500;
+                          background: transparent; color: var(--soft); border: 1px solid var(--line); }
+  .report .chips button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .report label { display: block; font-size: 13px; color: var(--soft); margin: 0 0 6px; }
+  .report textarea, .report input[type=email] { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg);
+                          border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; }
+  .report textarea { min-height: 84px; resize: vertical; }
+  .report pre { white-space: pre-wrap; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; background: var(--bg);
+                border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; color: var(--ink); }
+  .report .alt { display: block; text-align: center; font-size: 13px; margin-top: 10px; color: var(--soft); }
+  .report.hl { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   .open { color: var(--accent); font-weight: 600; }
   .done { padding: 22px 8px; text-align: center; color: var(--soft); }
   .note { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; margin: 0 0 20px; }
@@ -162,14 +181,27 @@
     range.setAttribute("aria-label", "Posizione");
     var bFull = el("button", null, "⛶");
     bFull.setAttribute("aria-label", "Schermo intero");
-    ctl.appendChild(bPlay); ctl.appendChild(time); ctl.appendChild(range);
+    var SKIP = 15; // secondi per "indietro" e "avanti"
+    var bBack = el("button", null, "↺ " + SKIP);
+    bBack.setAttribute("aria-label", "Indietro di " + SKIP + " secondi");
+    var bFwd = el("button", null, SKIP + " ↻");
+    bFwd.setAttribute("aria-label", "Avanti di " + SKIP + " secondi");
+    ctl.appendChild(bBack); ctl.appendChild(bPlay); ctl.appendChild(bFwd); ctl.appendChild(time); ctl.appendChild(range);
     if (frame.requestFullscreen && !opts.audio) ctl.appendChild(bFull);
     frame.appendChild(cover); frame.appendChild(veil); frame.appendChild(ctl);
     // la cornice non deve mai scorrere: sotto ci sono le parti nascoste del lettore
     frame.addEventListener("scroll", function () { frame.scrollTop = 0; frame.scrollLeft = 0; });
 
     var api = { toggle: function () {}, play: function () {}, seek: function () {} };
-    var paused = true, dragging = false, timer = null, dur = 0;
+    var paused = true, dragging = false, timer = null, dur = 0, cur = 0;
+    function jump(delta) {
+      var to = Math.max(0, cur + delta);
+      if (dur > 0) to = Math.min(to, Math.max(0, dur - 3)); // mai oltre la fine: non deve far scattare "Finito"
+      cur = to; range.value = Math.floor(to); time.textContent = fmt(to) + " / " + fmt(dur);
+      api.seek(to); showCtl();
+    }
+    bBack.addEventListener("click", function () { jump(-SKIP); });
+    bFwd.addEventListener("click", function () { jump(SKIP); });
 
     function showCtl() {
       ctl.classList.add("on");
@@ -195,7 +227,7 @@
       frame: frame, cover: cover, veil: veil, ctl: ctl, api: api,
       update: function (isPaused, pos, d) {
         if (d > 0) { dur = d; range.max = Math.floor(d); }
-        if (!dragging) { range.value = Math.floor(pos || 0); time.textContent = fmt(pos) + " / " + fmt(dur); }
+        if (!dragging) { cur = pos || 0; range.value = Math.floor(cur); time.textContent = fmt(pos) + " / " + fmt(dur); }
         if (isPaused !== paused) {
           paused = isPaused;
           big.textContent = "Riprendi";
@@ -262,7 +294,8 @@
       if (asked || !paused) ui.update(paused && !pl.isBuffering, pos, dur);
       if (heard && paused && dur > 0 && pos >= dur - 2) {
         ended = true; ui.close();
-        card.appendChild(el("p", "done", index + 1 < total ? "Finito. Sotto c'è il prossimo." : "Finito. Puoi chiudere la pagina."));
+        card.appendChild(el("p", "done", index + 1 < total ? "Finito. Sotto c'è il prossimo." : "Finito. Manda il \"Visto\" qui sotto."));
+        if (index + 1 >= total) allDone();
       }
     });
   }
@@ -357,7 +390,8 @@
               if (e.data === 1 || e.data === 3) veil.classList.remove("on");
               if (e.data === 0) {
                 try { player.destroy(); } catch (x) {}
-                finish(index + 1 < total ? "Finito. Sotto c'è il prossimo." : "Finito. Puoi chiudere la pagina.");
+                finish(index + 1 < total ? "Finito. Sotto c'è il prossimo." : "Finito. Manda il \"Visto\" qui sotto.");
+                if (index + 1 >= total) allDone();
               }
             },
             onError: function () { finish("Questo video non si lascia vedere qui dentro."); }
@@ -394,7 +428,127 @@
       app.appendChild(note);
     }
     choice.i.forEach(function (it, i) { app.appendChild(itemCard(it, i, choice.i.length)); });
+    app.appendChild(reportCard(day, choice));
     app.appendChild(el("footer", null, "Finito quello che c'è qui, hai finito. Buona serata."));
+  }
+
+  // ---- "Dimmi com'è andata": prepara la risposta alla mail del giorno ----
+  // La pagina non può spedire una mail da sola (è un file statico, senza server):
+  // compone il messaggio e lo apre già scritto nell'app di posta, che lo manda con un tocco.
+  var reportEl = null;
+  function allDone() {
+    if (!reportEl) return;
+    reportEl.classList.add("hl");
+    try { reportEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (x) { reportEl.scrollIntoView(); }
+  }
+
+  function reportCard(day, choice) {
+    var cat = NAMES[choice.c];
+    var dm = day.slice(8, 10) + "/" + day.slice(5, 7);
+    var subject = "Re: Video di oggi — " + dm;
+    var card = el("section", "card report");
+    reportEl = card;
+    card.appendChild(el("h2", null, "Dimmi com'è andata"));
+    card.appendChild(el("p", "kind", "Prepara la risposta alla mail del " + dm + ": scegli, aggiungi un commento se vuoi, poi invia."));
+
+    // comandi: Visto / Tieni si escludono, Serie / Basta serie si escludono
+    var state = { visto: true, tieni: false, serie: false, basta: false };
+    var EXCL = { visto: "tieni", tieni: "visto", serie: "basta", basta: "serie" };
+    var LABELS = { visto: "Visto", tieni: "Tienilo per domani", serie: "Segui la serie", basta: "Basta serie" };
+    var chips = el("div", "chips");
+    var btns = {};
+    Object.keys(LABELS).forEach(function (k) {
+      var b = el("button", null, LABELS[k]);
+      b.type = "button";
+      b.addEventListener("click", function () {
+        state[k] = !state[k];
+        if (state[k]) state[EXCL[k]] = false;
+        paint();
+      });
+      btns[k] = b; chips.appendChild(b);
+    });
+    card.appendChild(chips);
+
+    card.appendChild(el("label", null, "Commento (facoltativo)"));
+    var ta = document.createElement("textarea");
+    ta.placeholder = "Es. bello ma troppo lungo; di questo canale ne voglio di più…";
+    card.appendChild(ta);
+
+    // indirizzo: dal link della mail (m=), poi dal browser; se manca lo chiede una volta
+    var q2 = new URLSearchParams(window.location.search);
+    var mail = (q2.get("m") || "").trim();
+    var stored = "";
+    try { stored = window.localStorage.getItem("oggi-mail") || ""; } catch (x) {}
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { try { window.localStorage.setItem("oggi-mail", mail); } catch (x) {} }
+    else mail = stored;
+    var inp = null;
+    if (!mail) {
+      card.appendChild(el("label", null, "A che indirizzo (lo chiedo solo la prima volta)"));
+      inp = document.createElement("input");
+      inp.type = "email"; inp.autocomplete = "email"; inp.placeholder = "la tua mail";
+      card.appendChild(inp);
+    }
+
+    card.appendChild(el("label", null, "Testo della mail"));
+    var pre = el("pre");
+    card.appendChild(pre);
+
+    var send = el("button", null, "Apri la mail già scritta →");
+    send.type = "button";
+    card.appendChild(send);
+    var alt = el("a", "alt", "");
+    alt.href = "#";
+    card.appendChild(alt);
+    var mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    alt.textContent = mobile ? "Non si apre? Usa Gmail nel browser" : "Preferisci l'app di posta?";
+
+    function body() {
+      var lines = [];
+      if (state.visto) lines.push("Visto: " + cat);
+      if (state.tieni) lines.push("Tieni: " + cat);
+      if (state.serie) lines.push("Serie: " + cat);
+      if (state.basta) lines.push("Basta serie: " + cat);
+      var c = ta.value.trim();
+      if (c) { lines.push(""); lines.push(c); }
+      lines.push(""); lines.push("(dalla pagina Oggi, proposte del " + dm + ")");
+      return lines.join("\n");
+    }
+    function paint() {
+      Object.keys(btns).forEach(function (k) { btns[k].classList.toggle("on", state[k]); });
+      pre.textContent = "Oggetto: " + subject + "\n\n" + body();
+    }
+    ta.addEventListener("input", paint);
+    paint();
+
+    function target() {
+      var to = mail;
+      if (!to && inp) {
+        to = inp.value.trim();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { inp.focus(); return ""; }
+        try { window.localStorage.setItem("oggi-mail", to); } catch (x) {}
+        mail = to;
+      }
+      return to;
+    }
+    function viaMailto(to) {
+      window.location.href = "mailto:" + encodeURIComponent(to) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body());
+    }
+    function viaGmail(to) {
+      var u = "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) +
+              "&su=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body());
+      window.open(u, "_blank", "noopener");
+    }
+    send.addEventListener("click", function () {
+      var to = target(); if (!to) return;
+      if (mobile) viaMailto(to); else viaGmail(to);
+      send.textContent = "Aperta: ora premi Invia nella mail";
+    });
+    alt.addEventListener("click", function (e) {
+      e.preventDefault();
+      var to = target(); if (!to) return;
+      if (mobile) viaGmail(to); else viaMailto(to);
+    });
+    return card;
   }
 
   function showPick(day, sets) {
