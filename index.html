@@ -27,6 +27,7 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin: 18px 0; }
   .card h2 { font: 500 20px/1.3 Georgia, "Iowan Old Style", serif; margin: 0 0 4px; }
   .card .kind { font-size: 13px; color: var(--soft); margin: 0 0 14px; }
+  .card .kind + .kind { margin-top: -10px; }
   button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 14px 20px;
            background: var(--accent); color: var(--accent-ink); width: 100%; cursor: pointer; }
   button:active { transform: translateY(1px); }
@@ -411,6 +412,8 @@
     var label = item.k === "y" ? "Video" : "Episodio";
     card.appendChild(el("h2", null, item.n || (label + (total > 1 ? " " + (index + 1) : ""))));
     card.appendChild(el("p", "kind", (item.k === "y" ? "YouTube" : "Spotify") + (total > 1 ? " · " + (index + 1) + " di " + total : "")));
+    // particolarità scritte in piccolo sotto il titolo
+    if (item.k === "s") card.appendChild(el("p", "kind", "Solo audio: niente video e niente schermo intero. Si sente intero solo se in questo browser hai fatto l'accesso a Spotify."));
     if (item.k === "y") youtubeCard(card, item, index, total); else spotifyCard(card, item, index, total);
     return card;
   }
