@@ -37,8 +37,7 @@
   /* Spotify: il lettore è più alto della cornice, così la sua barra del titolo e i suoi comandi restano fuori vista */
   .frame iframe.sp { inset: auto; top: -170px; left: 50%; transform: translateX(-50%); width: 100%; height: calc(100% + 340px); }
   .frame:fullscreen iframe.sp { width: min(100vw, calc(100vh * 16 / 9)); }
-  .frame.audio { height: 64px; background: var(--card); border: 1px solid var(--line); }
-  .frame.audio .veil { background: var(--card); }
+  .frame.audio { height: 120px; background: var(--card); border: 1px solid var(--line); }
   .frame.audio .cover { background: var(--card); }
   .frame.audio .ctl { background: none; color: var(--ink); }
   .frame.audio .ctl .time { text-shadow: none; }
@@ -53,6 +52,12 @@
   .ctl button { width: auto; min-width: 44px; padding: 8px 12px; border-radius: 10px; background: rgba(60,60,60,.85); color: #fff; font-size: 15px; }
   .ctl input[type=range] { flex: 1; min-width: 40px; accent-color: var(--accent); }
   .ctl .time { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
+  /* telefono: con i due bottoni ±15 lo spazio è poco; bottoni un po' più stretti e solo il tempo trascorso */
+  @media (max-width: 480px) {
+    .ctl { gap: 6px; padding: 10px; }
+    .ctl button { min-width: 38px; padding: 8px; }
+    .ctl .time .tot { display: none; }
+  }
   /* YouTube: comandi originali. La cornice è più alta del video di 64px sopra e sotto:
      YouTube mette titolo e riga dei link in quelle due bande, che restano coperte di nero in modo fisso. */
   .frame.yt { aspect-ratio: auto; height: auto; padding-top: calc(56.25% + 128px); }
@@ -79,19 +84,6 @@
          background: rgba(70,70,70,.95); color: #fff; font-size: 17px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .row button { flex: 1; width: auto; padding: 10px 12px; font-size: 14px; font-weight: 500; background: transparent; color: var(--soft); border: 1px solid var(--line); }
-  /* Spotify su schermo stretto: il cursore va su una riga sua, sopra i bottoni */
-  /* schermo stretto: cursore su una riga sua sopra i bottoni (non per l'audio, che ha una riga sola);
-     il bottone grande del video sale in alto per non finire sopra i comandi */
-  @media (max-width: 520px) {
-    .frame:not(.audio) .ctl { flex-wrap: wrap; row-gap: 6px; }
-    .frame:not(.audio) .ctl input[type=range] { order: -1; flex-basis: 100%; }
-    .ctl button { min-width: 40px; padding: 8px 9px; }
-    .frame:not(.audio) .ctl .time { font-size: 12px; }
-    .frame:not(.audio) .ctl .fsbtn { margin-left: auto; }
-    .frame.audio .ctl .time { display: none; }
-  }
-  /* video: quando c'è il bottone grande (Guarda / Riprendi) i comandi spariscono, così non si accavallano */
-  .frame:not(.audio) .veil.on ~ .ctl { display: none; }
   /* Riquadro "Dimmi com'è andata": la risposta alla mail parte da qui */
   .report .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
   .report .chips button { width: auto; flex: 1 1 auto; padding: 10px 12px; font-size: 14px; font-weight: 500;
@@ -178,23 +170,23 @@
   function shell(opts) {
     var frame = el("div", "frame" + (opts.audio ? " audio" : ""));
     var cover = el("div", "cover");
-    var veil = el("div", "veil" + (opts.startVeiled || opts.audio ? " on" : ""));
+    var veil = el("div", "veil" + (opts.startVeiled ? " on" : ""));
     var big = el("button", null, opts.startLabel || "Riprendi");
-    if (!opts.audio) veil.appendChild(big); // audio: niente da guardare, bastano i comandi
-    var ctl = el("div", "ctl" + (opts.startVeiled || opts.audio ? " on" : ""));
+    veil.appendChild(big);
+    var ctl = el("div", "ctl" + (opts.startVeiled ? " on" : ""));
     var bPlay = el("button", null, "▶");
     bPlay.setAttribute("aria-label", "Play o pausa");
     var time = el("span", "time", "0:00");
     var range = document.createElement("input");
     range.type = "range"; range.min = 0; range.max = 0; range.step = 1; range.value = 0;
     range.setAttribute("aria-label", "Posizione");
-    var bFull = el("button", "fsbtn", "⛶");
+    var bFull = el("button", null, "⛶");
     bFull.setAttribute("aria-label", "Schermo intero");
-    var SKIP = 15; // secondi per "indietro" e "avanti"
-    var bBack = el("button", null, "↺ " + SKIP);
-    bBack.setAttribute("aria-label", "Indietro di " + SKIP + " secondi");
-    var bFwd = el("button", null, SKIP + " ↻");
-    bFwd.setAttribute("aria-label", "Avanti di " + SKIP + " secondi");
+    // indietro / avanti di 15 secondi, prima e dopo il play
+    var bBack = el("button", null, "↺15");
+    bBack.setAttribute("aria-label", "Indietro di 15 secondi");
+    var bFwd = el("button", null, "15↻");
+    bFwd.setAttribute("aria-label", "Avanti di 15 secondi");
     ctl.appendChild(bBack); ctl.appendChild(bPlay); ctl.appendChild(bFwd); ctl.appendChild(time); ctl.appendChild(range);
     if (frame.requestFullscreen && !opts.audio) ctl.appendChild(bFull);
     frame.appendChild(cover); frame.appendChild(veil); frame.appendChild(ctl);
@@ -203,24 +195,27 @@
 
     var api = { toggle: function () {}, play: function () {}, seek: function () {} };
     var paused = true, dragging = false, timer = null, dur = 0, cur = 0;
+    var tNow = el("span", null, "0:00"), tTot = el("span", "tot", "");
+    time.textContent = ""; time.appendChild(tNow); time.appendChild(tTot);
+    function setTime(v) { tNow.textContent = fmt(v); tTot.textContent = dur > 0 ? " / " + fmt(dur) : ""; }
     function jump(delta) {
       var to = Math.max(0, cur + delta);
       if (dur > 0) to = Math.min(to, Math.max(0, dur - 3)); // mai oltre la fine: non deve far scattare "Finito"
-      cur = to; range.value = Math.floor(to); time.textContent = fmt(to) + " / " + fmt(dur);
+      cur = to; range.value = Math.floor(to); setTime(to);
       api.seek(to); showCtl();
     }
-    bBack.addEventListener("click", function () { jump(-SKIP); });
-    bFwd.addEventListener("click", function () { jump(SKIP); });
+    bBack.addEventListener("click", function () { jump(-15); });
+    bFwd.addEventListener("click", function () { jump(15); });
 
     function showCtl() {
       ctl.classList.add("on");
       clearTimeout(timer);
-      if (!paused && !opts.audio) timer = setTimeout(function () { if (!paused && !dragging) ctl.classList.remove("on"); }, 3500);
+      if (!paused) timer = setTimeout(function () { if (!paused && !dragging) ctl.classList.remove("on"); }, 3500);
     }
     cover.addEventListener("click", showCtl);
     big.addEventListener("click", function () { api.play(); });
     bPlay.addEventListener("click", function () { api.toggle(); showCtl(); });
-    range.addEventListener("input", function () { dragging = true; time.textContent = fmt(range.value) + " / " + fmt(dur); showCtl(); });
+    range.addEventListener("input", function () { dragging = true; setTime(range.value); showCtl(); });
     range.addEventListener("change", function () { api.seek(Number(range.value)); dragging = false; showCtl(); });
     bFull.addEventListener("click", function () {
       try {
@@ -236,12 +231,12 @@
       frame: frame, cover: cover, veil: veil, ctl: ctl, api: api,
       update: function (isPaused, pos, d) {
         if (d > 0) { dur = d; range.max = Math.floor(d); }
-        if (!dragging) { cur = pos || 0; range.value = Math.floor(cur); time.textContent = fmt(pos) + " / " + fmt(dur); }
+        if (!dragging) { cur = pos || 0; range.value = Math.floor(cur); setTime(pos); }
         if (isPaused !== paused) {
           paused = isPaused;
           big.textContent = "Riprendi";
           bPlay.textContent = paused ? "▶" : "❚❚";
-          if (!opts.audio) veil.classList.toggle("on", paused); // in pausa copre consigliati e inviti ad aprire l'app
+          veil.classList.toggle("on", paused); // in pausa copre consigliati e inviti ad aprire l'app
           showCtl();
         }
       },
