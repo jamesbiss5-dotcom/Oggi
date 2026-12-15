@@ -37,7 +37,8 @@
   /* Spotify: il lettore è più alto della cornice, così la sua barra del titolo e i suoi comandi restano fuori vista */
   .frame iframe.sp { inset: auto; top: -170px; left: 50%; transform: translateX(-50%); width: 100%; height: calc(100% + 340px); }
   .frame:fullscreen iframe.sp { width: min(100vw, calc(100vh * 16 / 9)); }
-  .frame.audio { height: 120px; background: var(--card); border: 1px solid var(--line); }
+  .frame.audio { height: 64px; background: var(--card); border: 1px solid var(--line); }
+  .frame.audio .veil { background: var(--card); }
   .frame.audio .cover { background: var(--card); }
   .frame.audio .ctl { background: none; color: var(--ink); }
   .frame.audio .ctl .time { text-shadow: none; }
@@ -79,11 +80,18 @@
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .row button { flex: 1; width: auto; padding: 10px 12px; font-size: 14px; font-weight: 500; background: transparent; color: var(--soft); border: 1px solid var(--line); }
   /* Spotify su schermo stretto: il cursore va su una riga sua, sopra i bottoni */
+  /* schermo stretto: cursore su una riga sua sopra i bottoni (non per l'audio, che ha una riga sola);
+     il bottone grande del video sale in alto per non finire sopra i comandi */
   @media (max-width: 520px) {
-    .ctl { flex-wrap: wrap; row-gap: 6px; }
-    .ctl input[type=range] { order: -1; flex-basis: 100%; }
-    .ctl .time { flex: 1; text-align: right; }
+    .frame:not(.audio) .ctl { flex-wrap: wrap; row-gap: 6px; }
+    .frame:not(.audio) .ctl input[type=range] { order: -1; flex-basis: 100%; }
+    .ctl button { min-width: 40px; padding: 8px 9px; }
+    .frame:not(.audio) .ctl .time { font-size: 12px; }
+    .frame:not(.audio) .ctl .fsbtn { margin-left: auto; }
+    .frame.audio .ctl .time { display: none; }
   }
+  /* video: quando c'è il bottone grande (Guarda / Riprendi) i comandi spariscono, così non si accavallano */
+  .frame:not(.audio) .veil.on ~ .ctl { display: none; }
   /* Riquadro "Dimmi com'è andata": la risposta alla mail parte da qui */
   .report .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
   .report .chips button { width: auto; flex: 1 1 auto; padding: 10px 12px; font-size: 14px; font-weight: 500;
@@ -92,7 +100,7 @@
   .report label { display: block; font-size: 13px; color: var(--soft); margin: 0 0 6px; }
   .report textarea, .report input[type=email] { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg);
                           border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; }
-  .report textarea { min-height: 84px; resize: vertical; }
+  .report textarea { min-height: 46px; resize: vertical; }
   .report pre { white-space: pre-wrap; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; background: var(--bg);
                 border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; color: var(--ink); }
   .report .alt { display: block; text-align: center; font-size: 13px; margin-top: 10px; color: var(--soft); }
@@ -170,17 +178,17 @@
   function shell(opts) {
     var frame = el("div", "frame" + (opts.audio ? " audio" : ""));
     var cover = el("div", "cover");
-    var veil = el("div", "veil" + (opts.startVeiled ? " on" : ""));
+    var veil = el("div", "veil" + (opts.startVeiled || opts.audio ? " on" : ""));
     var big = el("button", null, opts.startLabel || "Riprendi");
-    veil.appendChild(big);
-    var ctl = el("div", "ctl" + (opts.startVeiled ? " on" : ""));
+    if (!opts.audio) veil.appendChild(big); // audio: niente da guardare, bastano i comandi
+    var ctl = el("div", "ctl" + (opts.startVeiled || opts.audio ? " on" : ""));
     var bPlay = el("button", null, "▶");
     bPlay.setAttribute("aria-label", "Play o pausa");
     var time = el("span", "time", "0:00");
     var range = document.createElement("input");
     range.type = "range"; range.min = 0; range.max = 0; range.step = 1; range.value = 0;
     range.setAttribute("aria-label", "Posizione");
-    var bFull = el("button", null, "⛶");
+    var bFull = el("button", "fsbtn", "⛶");
     bFull.setAttribute("aria-label", "Schermo intero");
     var SKIP = 15; // secondi per "indietro" e "avanti"
     var bBack = el("button", null, "↺ " + SKIP);
@@ -207,7 +215,7 @@
     function showCtl() {
       ctl.classList.add("on");
       clearTimeout(timer);
-      if (!paused) timer = setTimeout(function () { if (!paused && !dragging) ctl.classList.remove("on"); }, 3500);
+      if (!paused && !opts.audio) timer = setTimeout(function () { if (!paused && !dragging) ctl.classList.remove("on"); }, 3500);
     }
     cover.addEventListener("click", showCtl);
     big.addEventListener("click", function () { api.play(); });
@@ -233,7 +241,7 @@
           paused = isPaused;
           big.textContent = "Riprendi";
           bPlay.textContent = paused ? "▶" : "❚❚";
-          veil.classList.toggle("on", paused); // in pausa copre consigliati e inviti ad aprire l'app
+          if (!opts.audio) veil.classList.toggle("on", paused); // in pausa copre consigliati e inviti ad aprire l'app
           showCtl();
         }
       },
@@ -449,13 +457,12 @@
     var subject = "Re: Video di oggi — " + dm;
     var card = el("section", "card report");
     reportEl = card;
-    card.appendChild(el("h2", null, "Dimmi com'è andata"));
-    card.appendChild(el("p", "kind", "Prepara la risposta alla mail del " + dm + ": scegli, aggiungi un commento se vuoi, poi invia."));
+    card.appendChild(el("h2", null, "Com'è andata?"));
 
     // comandi: Visto e Tieni si escludono
     var state = { visto: true, tieni: false };
     var EXCL = { visto: "tieni", tieni: "visto" };
-    var LABELS = { visto: "Visto", tieni: "Tienilo per domani" };
+    var LABELS = { visto: "✓ Visto", tieni: "↻ Riproponi domani" };
     var chips = el("div", "chips");
     var btns = {};
     Object.keys(LABELS).forEach(function (k) {
@@ -470,9 +477,9 @@
     });
     card.appendChild(chips);
 
-    card.appendChild(el("label", null, "Commento (facoltativo)"));
     var ta = document.createElement("textarea");
-    ta.placeholder = "Es. bello ma troppo lungo; di questo canale ne voglio di più…";
+    ta.rows = 1;
+    ta.placeholder = "Commento (facoltativo)";
     card.appendChild(ta);
 
     // indirizzo: dal link della mail (m=), poi dal browser; se manca lo chiede una volta
@@ -501,9 +508,6 @@
       card.appendChild(inp);
     }
 
-    card.appendChild(el("label", null, "Testo della mail"));
-    var pre = el("pre");
-    card.appendChild(pre);
 
     var send = el("button", null, direct ? "Invia" : "Apri la mail già scritta →");
     send.type = "button";
@@ -527,14 +531,14 @@
     }
     function paint() {
       Object.keys(btns).forEach(function (k) { btns[k].classList.toggle("on", state[k]); });
-      pre.textContent = "Oggetto: " + subject + "\n\n" + body();
+      var what = state.visto ? "Visto" : state.tieni ? "Riproponi domani" : "solo commento";
       if (direct && !sending) {
         var same = sentText !== null && sentText === body();
         send.disabled = same;
-        send.textContent = same ? "Inviata ✓" : (sentText !== null ? "Invia di nuovo (testo cambiato)" : "Invia");
+        send.textContent = same ? "Inviata ✓" : (sentText !== null ? "Invia di nuovo" : "Invia · " + what);
       }
     }
-    ta.addEventListener("input", paint);
+    ta.addEventListener("input", function () { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; paint(); });
     paint();
 
     // null = indirizzo scritto male (si ferma); "" = nessun indirizzo (la mail si apre senza destinatario)
