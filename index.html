@@ -451,10 +451,10 @@
     card.appendChild(el("h2", null, "Dimmi com'è andata"));
     card.appendChild(el("p", "kind", "Prepara la risposta alla mail del " + dm + ": scegli, aggiungi un commento se vuoi, poi invia."));
 
-    // comandi: Visto / Tieni si escludono, Serie / Basta serie si escludono
-    var state = { visto: true, tieni: false, serie: false, basta: false };
-    var EXCL = { visto: "tieni", tieni: "visto", serie: "basta", basta: "serie" };
-    var LABELS = { visto: "Visto", tieni: "Tienilo per domani", serie: "Segui la serie", basta: "Basta serie" };
+    // comandi: Visto e Tieni si escludono
+    var state = { visto: true, tieni: false };
+    var EXCL = { visto: "tieni", tieni: "visto" };
+    var LABELS = { visto: "Visto", tieni: "Tienilo per domani" };
     var chips = el("div", "chips");
     var btns = {};
     Object.keys(LABELS).forEach(function (k) {
@@ -506,8 +506,6 @@
       var lines = [];
       if (state.visto) lines.push("Visto: " + cat);
       if (state.tieni) lines.push("Tieni: " + cat);
-      if (state.serie) lines.push("Serie: " + cat);
-      if (state.basta) lines.push("Basta serie: " + cat);
       var c = ta.value.trim();
       if (c) { lines.push(""); lines.push(c); }
       lines.push(""); lines.push("(dalla pagina Oggi, proposte del " + dm + ")");
